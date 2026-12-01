@@ -1,4 +1,4 @@
-# Rusty Wallpaper v2.4 (on top of v2.3; compiled only, not run on Windows)
+# Rusty Wallpaper v2.4 (on top of v2.3; Windows build)
 
 New
 1. Auto-pause: when a fullscreen app/game (or screensaver/lock/presentation mode) is in front, the video stops decoding and presenting. The last frame stays on screen (the wallpaper is never removed). When you leave the fullscreen app it resumes by itself (about 2 s delay each way, to avoid flicker on alt-tab). A normal maximized window does not pause it. If any monitor has a fullscreen app, all video wallpapers pause (not per monitor). Tray menu: "Pause video when a fullscreen app is open" (checked = on, remembered in state.json). Pausing saves CPU/GPU, not RAM (your spec says so).
