@@ -1,4 +1,4 @@
-# Rusty Wallpaper v2.5 (colour fix; on top of v2.4; compiled only, not run on Windows)
+# Rusty Wallpaper v2.5 (colour fix; on top of v2.4; Windows build)
 
 Problem: video wallpaper looked washed out / faded.
 Likely cause: the video processor was never told the colour format of the video, so the driver guessed. Normal video is "limited range" (16-235). If it is treated as full range (0-255) the picture looks grey and faded. Matrix (BT.601 vs BT.709) mismatches shift colours slightly.
