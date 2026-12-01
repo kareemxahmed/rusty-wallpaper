@@ -12,4 +12,4 @@ Test
 2. Pick Medium, then Low. Picture gets softer. Check RAM in Task Manager (Details, private working set).
 3. Quit and start the engine again: the choices should stay.
 
-Untested: built on Linux, never run on Windows. RAM savings from Medium/Low are not measured. I did not check how the new rows look on screen.
+Windows only. Built for Windows and tested on Windows by the author. RAM savings from Medium/Low are not measured. I did not check how the new rows look on screen.
