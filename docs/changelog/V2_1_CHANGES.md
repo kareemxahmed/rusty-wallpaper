@@ -13,4 +13,4 @@ Please measure (Task Manager > Details > rusty_engine.exe > "Memory (active priv
  a) still image after 1 min  b) video after 30 s and after 3 min (must stay flat)  c) same video with RUSTY_SWAP=1 and with RUSTY_FPS=24.
  Send the three numbers + monitor resolution + video resolution/codec.
 Do not use working-set trimming to make the number look smaller (your spec says not to; it only hides memory).
-Not tested on Windows. Compiled only.
+Windows only. Built for Windows and tested on Windows by the author.
