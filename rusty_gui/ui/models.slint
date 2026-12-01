@@ -1,0 +1,14 @@
+// Shared UI model. Rust fills this from src/mock_data.rs; an engine can
+// supply the same fields later.
+export struct Wallpaper {
+    id: int,
+    title: string,
+    caption: string,
+    kind: string,
+    c1: color,
+    c2: color,
+    c3: color,
+    thumb: image,
+    missing: bool,
+    added: int,
+}
