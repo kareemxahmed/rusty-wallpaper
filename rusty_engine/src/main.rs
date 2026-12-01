@@ -17,6 +17,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use windows::core::{w, Interface, PCWSTR, PWSTR};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::Foundation::{
     COLORREF, ERROR_ALREADY_EXISTS, FILETIME, HANDLE, HMODULE, HWND, LPARAM, LRESULT, POINT, RECT,
     SIZE, WPARAM,
@@ -1377,7 +1378,11 @@ fn add_tray(hidden: HWND) {
         data.uID = TRAY_ID;
         data.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         data.uCallbackMessage = WM_APP_TRAY;
-        data.hIcon = LoadIconW(None, IDI_APPLICATION).unwrap_or_default();
+        // Icon 1 is the Rusty Wallpaper icon embedded by build.rs; fall back to the stock one.
+        data.hIcon = GetModuleHandleW(None)
+            .ok()
+            .and_then(|h| LoadIconW(Some(h.into()), PCWSTR(1 as *const u16)).ok())
+            .unwrap_or_else(|| LoadIconW(None, IDI_APPLICATION).unwrap_or_default());
         let tip = wide("Rusty Wallpaper");
         let n = tip.len().min(data.szTip.len());
         data.szTip[..n].copy_from_slice(&tip[..n]);
