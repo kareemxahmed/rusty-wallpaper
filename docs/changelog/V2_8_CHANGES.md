@@ -12,4 +12,4 @@ Test
 2. Open rusty_gui.exe, set a wallpaper, toggle Start with Windows, sign out and in: no console window.
 3. From cmd: rusty_engine.exe --verbose should print in that terminal.
 
-Untested: built on Linux, never run on Windows.
+Windows only. Built for Windows and tested on Windows by the author.
