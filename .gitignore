@@ -1,0 +1,21 @@
+# Build output
+target/
+# Logs and local test files
+*.log
+*.err
+# Screenshots and test media (keep the repo small)
+*.png
+*.gif
+*.mp4
+*.mkv
+*.webm
+*.mov
+# Editor and OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+# Local secrets, never commit
+.env
+*.key
+*.pem
