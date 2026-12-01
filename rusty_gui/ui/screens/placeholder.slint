@@ -1,0 +1,26 @@
+import { Theme } from "../theme.slint";
+
+export component PlaceholderScreen inherits Rectangle {
+    in property <string> heading;
+    in property <string> message: "placeholder";
+
+    VerticalLayout {
+        alignment: start;
+        spacing: Theme.title-gap;
+
+        Text {
+            text: root.heading;
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-display;
+            font-weight: Theme.weight-semibold;
+            color: Theme.text-primary;
+        }
+        Text {
+            text: root.message;
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-body;
+            font-weight: Theme.weight-regular;
+            color: Theme.text-secondary;
+        }
+    }
+}
