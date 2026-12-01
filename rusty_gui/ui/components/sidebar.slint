@@ -1,0 +1,69 @@
+import { Theme } from "../theme.slint";
+import { NavItem } from "nav_item.slint";
+
+export component Sidebar inherits Rectangle {
+    in property <int> active-index;
+    in property <length> blur-sigma: Theme.blur-sidebar;
+    callback navigate(int);
+    callback outside-interaction();
+
+    width: Theme.sidebar-width;
+    height: 100%;
+    background: Theme.sidebar-fill;
+    backdrop-blur: root.blur-sigma;
+
+    // Right hairline.
+    Rectangle {
+        x: parent.width - Theme.hairline-width;
+        y: 0;
+        width: Theme.hairline-width;
+        height: 100%;
+        background: Theme.hairline;
+    }
+
+    VerticalLayout {
+        alignment: start;
+        padding-top: Theme.space-32;
+        padding-left: Theme.space-24;
+        padding-right: Theme.space-12;
+        spacing: Theme.space-24;
+
+        Text {
+            text: "Rusty Wallpaper";
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-title;
+            font-weight: Theme.weight-semibold;
+            color: Theme.text-primary;
+        }
+
+        VerticalLayout {
+            alignment: start;
+            spacing: Theme.space-4;
+
+            NavItem {
+                label: "Library";
+                icon-kind: 0;
+                active: root.active-index == 0;
+                clicked => { root.outside-interaction(); root.navigate(0); }
+            }
+            NavItem {
+                label: "Discover";
+                icon-kind: 1;
+                active: root.active-index == 1;
+                clicked => { root.outside-interaction(); root.navigate(1); }
+            }
+            NavItem {
+                label: "Settings";
+                icon-kind: 2;
+                active: root.active-index == 2;
+                clicked => { root.outside-interaction(); root.navigate(2); }
+            }
+            NavItem {
+                label: "Diagnostics";
+                icon-kind: 3;
+                active: root.active-index == 3;
+                clicked => { root.outside-interaction(); root.navigate(3); }
+            }
+        }
+    }
+}
