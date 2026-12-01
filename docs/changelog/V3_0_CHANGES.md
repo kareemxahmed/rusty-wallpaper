@@ -16,4 +16,4 @@ Test
 2. Open a fullscreen app or game: state should change to Paused after about 2 s.
 3. Click Copy report and paste it in Notepad.
 
-Untested: built on Linux, never run on Windows. The page layout was not viewed on screen. RAM peak is sampled once per second.
+Windows only. Built for Windows and tested on Windows by the author. The page layout was not viewed on screen. RAM peak is sampled once per second.
