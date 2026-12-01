@@ -31,8 +31,6 @@ cargo build --release
 
 The programs are in `target\release\`: `rusty_engine.exe` and `rusty_gui.exe`. Keep them in the same folder. Start `rusty_gui.exe`, add a video or image, and set it. The GUI starts the engine for you.
 
-Cross-compiling from Linux works with `cargo zigbuild --release --target x86_64-pc-windows-gnu`.
-
 Engine command line: `rusty_engine.exe --verbose` (prints details in the terminal you started it from), `rusty_engine.exe --quit` (stops a running engine).
 
 ## Settings
