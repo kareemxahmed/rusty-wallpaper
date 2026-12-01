@@ -1,0 +1,291 @@
+import { Theme } from "../theme.slint";
+import { Wallpaper } from "../models.slint";
+import { WallpaperCard } from "../components/wallpaper_card.slint";
+
+// Search field gaining focus is an outside click for any active rename.
+component SearchFocusWatcher inherits Rectangle {
+    in property <bool> focused;
+    callback focus-gained();
+    changed focused => { if (root.focused) { root.focus-gained(); } }
+}
+
+export component LibraryScreen inherits Rectangle {
+    in property <[Wallpaper]> wallpapers;
+    in property <int> active-id: -1;
+    in property <string> query;
+    in property <string> chip: "All";
+    in property <string> sort-order: "Name";
+    in property <length> toolbar-blur: Theme.blur-panel;
+    in property <bool> library-empty;
+    in-out property <length> scroll-y;
+    in property <int> force-hover-id: -1;
+    in property <int> force-confirm-id: -1;
+    in property <int> force-rename-id: -1;
+    in property <int> force-invalid-id: -1;
+    in property <int> edit-id: -1;
+    in property <int> outside-click-id: -1;
+
+    callback query-changed(string);
+    callback chip-changed(string);
+    callback sort-toggled();
+    callback card-clicked(int);
+    callback add-wallpaper();
+    callback rename-submitted(int, string) -> bool;
+    callback remove-confirmed(int);
+    callback outside-interaction();
+    callback rename-started(int);
+    callback rename-finished(int);
+    callback rename-cancelled(int);
+
+    // Available width is the content region width (sidebar and padding removed
+    // by the parent). Spec formula: n = clamp(floor((avail+24)/(232+24)), 2, 6).
+    out property <length> grid-avail: root.width;
+    out property <int> columns: clamp(floor((root.grid-avail + Theme.space-24) /
+        (Theme.card-target-width + Theme.space-24)), 2, 6);
+    // Card boxes carry a 10px inset, so 4px layout spacing gives 24px between
+    // the visible thumbnails.
+    // Add back the 10px inset on each side so the visible thumbnails span the
+    // same width the column formula allocates.
+    out property <length> card-width: (root.grid-avail - Theme.space-24 * (root.columns - 1)) / root.columns
+        + 2 * Theme.card-inset;
+
+    Flickable {
+        // Widen the clip region by the card inset on both sides. The inset
+        // compensation moves here from the Flexbox, so thumbnails stay put.
+        x: -Theme.card-inset;
+        width: root.width + 2 * Theme.card-inset;
+        height: 100%;
+        content-y: root.scroll-y;
+
+        // Empty space inside the grid: a click here is outside any name field.
+        TouchArea {
+            width: 100%;
+            height: 100%;
+            clicked => { root.outside-interaction(); }
+        }
+
+        VerticalLayout {
+            alignment: start;
+            // Leave room for the floating toolbar at scroll position 0.
+            padding-top: Theme.toolbar-height + Theme.space-24;
+
+            if root.wallpapers.length == 0 && root.library-empty: VerticalLayout {
+                alignment: center;
+                Text {
+                    text: "Add your first wallpaper";
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-size-body;
+                    color: Theme.text-tertiary;
+                    horizontal-alignment: center;
+                }
+                Rectangle {
+                    height: Theme.nav-height;
+                    width: Theme.card-target-width;
+                    border-radius: Theme.radius-control;
+                    background: Theme.accent-fill-strong;
+                    border-width: Theme.hairline-width;
+                    border-color: Theme.accent-border;
+                    HorizontalLayout {
+                        cross-axis-alignment: center;
+                        Text {
+                            text: "Add wallpaper";
+                            font-family: Theme.font-family;
+                            font-size: Theme.font-size-body;
+                            color: Theme.text-primary;
+                            horizontal-alignment: center;
+                        }
+                    }
+                    TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        clicked => { root.outside-interaction(); root.add-wallpaper(); }
+                    }
+                }
+            }
+            if root.wallpapers.length == 0 && !root.library-empty: Text {
+                text: "No wallpapers match";
+                font-family: Theme.font-family;
+                font-size: Theme.font-size-body;
+                color: Theme.text-tertiary;
+                horizontal-alignment: center;
+            }
+
+            FlexboxLayout {
+                width: root.grid-avail + 2 * Theme.card-inset;
+                alignment: start;
+                // Insets on both cards add 20px; 4px here keeps thumbnails 24px apart.
+                spacing-horizontal: Theme.space-4;
+                spacing-vertical: Theme.space-4;
+
+                for item[i] in root.wallpapers: WallpaperCard {
+                    card-width: root.card-width;
+                    item: item;
+                    active: root.active-id == item.id;
+                    force-hover-id: root.force-hover-id;
+                    force-confirm-id: root.force-confirm-id;
+                    force-rename-id: root.force-rename-id;
+                    force-invalid-id: root.force-invalid-id;
+                    edit-id: root.edit-id;
+                    outside-click-id: root.outside-click-id;
+                    clicked => { root.card-clicked(item.id); }
+                    outside-interaction => { root.outside-interaction(); }
+                    rename-started(id) => { root.rename-started(id); }
+                    rename-submitted(id, text) => { return root.rename-submitted(id, text); }
+                    rename-finished(id) => { root.rename-finished(id); }
+                    rename-cancelled(id) => { root.rename-cancelled(id); }
+                    remove-confirmed(id) => { root.remove-confirmed(id); }
+                }
+            }
+        }
+    }
+
+    // Floating glass toolbar, drawn on top of the scroll area.
+    Rectangle {
+        y: 0;
+        width: 100%;
+        height: Theme.toolbar-height;
+        background: Theme.panel-fill;
+        backdrop-blur: root.toolbar-blur;
+        border-radius: Theme.radius-panel;
+        border-width: Theme.hairline-width;
+        border-color: Theme.hairline;
+
+        HorizontalLayout {
+            padding: Theme.space-12;
+            spacing: Theme.space-12;
+            cross-axis-alignment: center;
+
+            HorizontalLayout {
+                spacing: Theme.space-12;
+                cross-axis-alignment: center;
+
+                Rectangle {
+                    height: Theme.nav-height;
+                    border-radius: Theme.radius-control;
+                    background: Theme.field-fill;
+                    border-width: Theme.hairline-width;
+                    border-color: input.has-focus ? Theme.accent-border : Theme.hairline;
+
+                    HorizontalLayout {
+                        padding-left: Theme.space-12;
+                        padding-right: Theme.space-12;
+                        spacing: Theme.space-8;
+                        cross-axis-alignment: center;
+                        Path {
+                            width: Theme.icon-size;
+                            height: Theme.icon-size;
+                            viewbox-x: 0;
+                            viewbox-y: 0;
+                            viewbox-width: 18;
+                            viewbox-height: 18;
+                            commands: "M 7 2 A 5 5 0 1 0 7 12 A 5 5 0 1 0 7 2 M 11 11 L 16 16";
+                            stroke: Theme.text-tertiary;
+                            stroke-width: Theme.icon-stroke;
+                            fill: transparent;
+                        }
+                        input := TextInput {
+                            text: root.query;
+                            font-family: Theme.font-family;
+                            font-size: Theme.font-size-body;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                            edited => { root.query-changed(self.text); }
+                        }
+                    }
+                    SearchFocusWatcher {
+                        width: 0;
+                        height: 0;
+                        focused: input.has-focus;
+                        focus-gained => { root.outside-interaction(); }
+                    }
+
+                    if root.query == "": Text {
+                        x: Theme.space-12 + Theme.icon-size + Theme.space-8;
+                        y: 0;
+                        height: Theme.nav-height;
+                        text: "Search wallpapers";
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-size-body;
+                        color: Theme.text-tertiary;
+                        vertical-alignment: center;
+                    }
+                }
+
+                for kind in ["All", "Video", "Image"]: Rectangle {
+                    height: Theme.chip-height;
+                    border-radius: Theme.radius-chip;
+                    background: root.chip == kind ? Theme.accent-fill : Theme.panel-fill;
+                    border-width: Theme.hairline-width;
+                    border-color: root.chip == kind ? Theme.accent-border : Theme.hairline;
+                    HorizontalLayout {
+                        padding-left: Theme.space-12;
+                        padding-right: Theme.space-12;
+                        cross-axis-alignment: center;
+                        Text {
+                            text: kind;
+                            font-family: Theme.font-family;
+                            font-size: Theme.font-size-caption;
+                            color: root.chip == kind ? Theme.accent : Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                    TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        clicked => { root.outside-interaction(); root.chip-changed(kind); }
+                    }
+                }
+
+                Rectangle {
+                    height: Theme.nav-height;
+                    border-radius: Theme.radius-control;
+                    background: Theme.panel-fill;
+                    border-width: Theme.hairline-width;
+                    border-color: Theme.hairline;
+                    HorizontalLayout {
+                        padding-left: Theme.space-12;
+                        padding-right: Theme.space-12;
+                        cross-axis-alignment: center;
+                        Text {
+                            text: root.sort-order;
+                            font-family: Theme.font-family;
+                            font-size: Theme.font-size-body;
+                            color: Theme.text-secondary;
+                            vertical-alignment: center;
+                        }
+                    }
+                    TouchArea {
+                        width: 100%;
+                        height: 100%;
+                        clicked => { root.outside-interaction(); root.sort-toggled(); }
+                    }
+                }
+            }
+
+            Rectangle {
+                height: Theme.nav-height;
+                border-radius: Theme.radius-control;
+                background: Theme.accent-fill-strong;
+                border-width: Theme.hairline-width;
+                border-color: Theme.accent-border;
+                HorizontalLayout {
+                    padding-left: Theme.space-16;
+                    padding-right: Theme.space-16;
+                    cross-axis-alignment: center;
+                    Text {
+                        text: "Add wallpaper";
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-size-body;
+                        color: Theme.text-primary;
+                        vertical-alignment: center;
+                    }
+                }
+                TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    clicked => { root.outside-interaction(); root.add-wallpaper(); }
+                }
+            }
+        }
+    }
+}
