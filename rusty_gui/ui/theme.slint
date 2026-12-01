@@ -1,0 +1,120 @@
+// Single source of design tokens. No colour, spacing, radius, type size,
+// weight, blur or shadow value is hardcoded outside this file.
+export global Theme {
+    // Colours (spec 4)
+    in property <color> bg-base: #080b12;
+    // Glow alpha is driven by one retunable token. 0.55 * 255 = 140 = 0x8c.
+    in property <float> glow-strength: 0.55;
+    in property <color> glow-blue: rgba(47, 94, 194, glow-strength);
+    in property <color> glow-violet: rgba(107, 79, 209, glow-strength);
+    in property <color> glow-warm: rgba(168, 95, 90, glow-strength);
+
+    // Additional stops make the glows fade out instead of ending in a disc.
+    in property <color> glow-blue-mid: rgba(47, 94, 194, glow-strength * 0.45);
+    in property <color> glow-blue-fade: rgba(47, 94, 194, glow-strength * 0.12);
+    in property <color> glow-violet-mid: rgba(107, 79, 209, glow-strength * 0.45);
+    in property <color> glow-violet-fade: rgba(107, 79, 209, glow-strength * 0.12);
+    in property <color> glow-warm-mid: rgba(168, 95, 90, glow-strength * 0.45);
+    in property <color> glow-warm-fade: rgba(168, 95, 90, glow-strength * 0.12);
+    in property <color> text-primary: #eef2f7;
+    in property <color> text-secondary: #b2bbc9;
+    in property <color> text-tertiary: #9aa4b4;
+    in property <color> accent: #6cc4ff;
+    in property <color> accent-fill: #6cc4ff26;
+    in property <color> accent-fill-strong: #6cc4ff33;
+    in property <color> accent-border: #6cc4ff4d;
+    in property <color> sidebar-fill: #0a0e1861;
+    in property <color> panel-fill: #ffffff14;
+    in property <color> field-fill: #ffffff14;
+    in property <color> hairline: #ffffff1f;
+    in property <color> shadow-color: #00000059;
+    in property <color> badge-fill: #00000066;
+    in property <color> hover-lift: #ffffff0d;
+    in property <color> accent-fill-subtle: #6cc4ff14;
+    in property <color> playing-fill: #6cc4ffe6;
+    in property <color> playing-ink: #06121f;
+    // Card action tokens. Default: black @ 45% fill, white @ 14% border,
+    // white icon @ 85%. Hover/pressed: accent or danger tints.
+    in property <color> danger: #ff5f57;
+    in property <color> danger-fill: #ff5f572e;       // 18%
+    in property <color> danger-border: #ff5f5766;     // 40%
+    in property <color> overlay-fill: #101622;
+    in property <color> confirm-fill: #000000b3;      // black @ 70%
+    in property <color> action-fill: #00000073;       // black @ 45%
+    in property <color> action-border: #ffffff24;     // white @ 14%
+    in property <color> action-icon: #ffffffd9;       // white @ 85%
+    in property <color> pencil-fill-hover: #6cc4ff38;   // accent @ 22%
+    in property <color> pencil-border-hover: #6cc4ff99; // accent @ 60%
+    in property <color> pencil-fill-pressed: #6cc4ff52; // accent @ 32%
+    in property <color> trash-fill-hover: #ff5f5738;    // danger @ 22%
+    in property <color> trash-border-hover: #ff5f5799;  // danger @ 60%
+    in property <color> trash-fill-pressed: #ff5f5752;  // danger @ 32%
+    in property <color> cancel-fill: #ffffff14;       // white @ 8%
+
+    // Spacing, 4px grid only (spec 4)
+    in property <length> space-2: 2px;
+    in property <length> space-4: 4px;
+    in property <length> space-8: 8px;
+    in property <length> space-12: 12px;
+    in property <length> space-16: 16px;
+    in property <length> space-24: 24px;
+    in property <length> space-32: 32px;
+
+    // Radius (spec 4)
+    in property <length> radius-panel: 16px;
+    in property <length> radius-selected: 22px;
+    in property <length> radius-control: 12px;
+    in property <length> radius-chip: 9999px;
+
+    // Typography (spec 4)
+    in property <string> font-family: "Segoe UI Variable, Segoe UI";
+    in property <string> font-family-mono: "Consolas";
+    in property <length> font-size-caption: 12px;
+    in property <length> font-size-body: 14px;
+    in property <length> font-size-title: 18px;
+    in property <length> font-size-display: 28px;
+    in property <int> weight-regular: 400;
+    in property <int> weight-medium: 500;
+    in property <int> weight-semibold: 600;
+
+    // Blur (spec 4)
+    in property <length> blur-sidebar: 14px;
+    in property <length> blur-panel: 16px;
+
+    // Glow radii as fractions of window width. Old values were
+    // 0.75 / 0.65 / 0.8; these are half, keeping the content centre near base.
+    in property <float> glow-radius-blue: 0.375;
+    in property <float> glow-radius-violet: 0.325;
+    in property <float> glow-radius-warm: 0.4;
+
+    // Shadow (spec 4)
+    in property <length> shadow-blur: 32px;
+    in property <length> shadow-offset-y: 12px;
+    in property <length> shadow-offset-x: 0px;
+
+    // Sizes named in spec sections 5 and 6, kept here so nothing is hardcoded
+    // in components or screens.
+    in property <length> sidebar-width: 220px;
+    in property <length> hairline-width: 1px;
+    in property <length> nav-height: 36px;
+    in property <length> icon-size: 18px;
+    in property <length> icon-stroke: 1.5px;
+    in property <length> content-padding: 32px;
+    in property <length> toolbar-height: 72px;
+    in property <length> title-gap: 24px;
+    in property <length> chip-height: 28px;
+    in property <length> badge-height: 20px;
+    in property <length> action-size: 28px;
+    in property <length> action-icon-size: 16px;
+    // Same height as the title Text row, so renaming cannot resize the card.
+    in property <length> rename-height: 19px;
+    in property <length> confirm-height: 38px;
+    in property <length> confirm-button-height: 28px;
+    in property <length> confirm-question-size: 13px;
+    in property <length> confirm-border-inset: 2px;
+    in property <length> confirm-short-width: 300px;
+    in property <length> card-target-width: 232px;
+    in property <length> card-inset: 10px;
+    in property <float> thumbnail-ratio: 1.6;
+    in property <duration> motion-fast: 120ms;
+}
