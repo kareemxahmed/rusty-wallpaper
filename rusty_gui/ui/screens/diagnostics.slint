@@ -1,0 +1,198 @@
+import { Theme } from "../theme.slint";
+
+component StatCard inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <string> unit;
+    in property <string> sub;
+    in property <color> value-color: Theme.text-primary;
+
+    height: 132px;
+    border-radius: Theme.radius-panel;
+    background: Theme.panel-fill;
+    border-width: Theme.hairline-width;
+    border-color: Theme.hairline;
+
+    VerticalLayout {
+        padding: Theme.space-16;
+        spacing: Theme.space-4;
+        alignment: center;
+        Text {
+            text: root.label;
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-caption;
+            font-weight: Theme.weight-medium;
+            color: Theme.text-tertiary;
+        }
+        HorizontalLayout {
+            spacing: Theme.space-8;
+            alignment: start;
+            Text {
+                text: root.value;
+                font-family: Theme.font-family;
+                font-size: Theme.font-size-display + 12px;
+                font-weight: Theme.weight-semibold;
+                color: root.value-color;
+                vertical-alignment: bottom;
+            }
+            Text {
+                text: root.unit;
+                font-family: Theme.font-family;
+                font-size: Theme.font-size-body;
+                color: Theme.text-secondary;
+                vertical-alignment: bottom;
+            }
+        }
+        Text {
+            text: root.sub;
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-caption;
+            color: Theme.text-secondary;
+        }
+    }
+}
+
+component InfoRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    height: 34px;
+    HorizontalLayout {
+        spacing: Theme.space-16;
+        Text {
+            text: root.label;
+            width: 130px;
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-body;
+            color: Theme.text-tertiary;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value;
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-body;
+            color: Theme.text-primary;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+export component DiagnosticsScreen inherits Rectangle {
+    in property <string> ram;
+    in property <string> peak;
+    in property <string> cpu;
+    in property <string> fps;
+    in property <string> fps-sub;
+    in property <string> state;
+    in property <string> reason;
+    in property <string> video;
+    in property <string> file;
+    in property <string> copy-label;
+    in property <bool> ok;
+    in property <bool> paused;
+    in property <bool> goal;
+    callback copy-clicked();
+
+    VerticalLayout {
+        alignment: start;
+        spacing: Theme.space-16;
+
+        HorizontalLayout {
+            spacing: Theme.space-16;
+            Text {
+                text: "Diagnostics";
+                font-family: Theme.font-family;
+                font-size: Theme.font-size-display;
+                font-weight: Theme.weight-semibold;
+                color: Theme.text-primary;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Rectangle {
+                width: 120px;
+                height: 34px;
+                border-radius: Theme.radius-chip;
+                background: copy-area.has-hover ? Theme.accent-fill-strong : Theme.accent-fill;
+                border-width: Theme.hairline-width;
+                border-color: Theme.accent-border;
+                Text {
+                    text: root.copy-label;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-size-body;
+                    font-weight: Theme.weight-medium;
+                    color: Theme.accent;
+                }
+                copy-area := TouchArea { clicked => { root.copy-clicked(); } }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-16;
+            StatCard {
+                label: "ENGINE RAM";
+                value: root.ram;
+                unit: "MB";
+                sub: root.peak;
+                value-color: root.goal ? Theme.accent : Theme.text-primary;
+            }
+            StatCard {
+                label: "ENGINE CPU";
+                value: root.cpu;
+                unit: "%";
+                sub: "share of all cores";
+            }
+            StatCard {
+                label: "ACTUAL FPS";
+                value: root.fps;
+                sub: root.fps-sub;
+            }
+        }
+
+        Rectangle {
+            border-radius: Theme.radius-panel;
+            background: Theme.panel-fill;
+            border-width: Theme.hairline-width;
+            border-color: Theme.hairline;
+            height: 210px;
+            VerticalLayout {
+                padding: Theme.space-16;
+                spacing: Theme.space-4;
+                HorizontalLayout {
+                    spacing: Theme.space-8;
+                    alignment: start;
+                    Rectangle {
+                        width: 10px;
+                        height: 10px;
+                        y: 6px;
+                        border-radius: 5px;
+                        background: root.ok ? Theme.accent : (root.paused ? #ffb454 : Theme.text-tertiary);
+                    }
+                    Text {
+                        text: root.state;
+                        font-family: Theme.font-family;
+                        font-size: Theme.font-size-title;
+                        font-weight: Theme.weight-semibold;
+                        color: Theme.text-primary;
+                    }
+                }
+                Text {
+                    text: root.reason;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-size-body;
+                    color: Theme.text-secondary;
+                    wrap: word-wrap;
+                }
+                Rectangle { height: Theme.space-8; }
+                InfoRow { label: "Wallpaper"; value: root.file; }
+                InfoRow { label: "Video size"; value: root.video; }
+            }
+        }
+        Text {
+            text: "GPU use is not measured. Numbers refresh every second while this page is open.";
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-caption;
+            color: Theme.text-tertiary;
+            wrap: word-wrap;
+        }
+    }
+}
