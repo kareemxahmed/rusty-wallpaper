@@ -1,0 +1,171 @@
+import { Theme } from "../theme.slint";
+
+component SwitchRow inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> checked;
+    callback toggled(bool);
+
+    height: 72px;
+    border-radius: Theme.radius-control;
+    background: Theme.panel-fill;
+    border-width: Theme.hairline-width;
+    border-color: Theme.hairline;
+
+    HorizontalLayout {
+        padding-left: Theme.space-16;
+        padding-right: Theme.space-16;
+        spacing: Theme.space-16;
+        alignment: stretch;
+
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.space-4;
+            Text {
+                text: root.label;
+                font-family: Theme.font-family;
+                font-size: Theme.font-size-body;
+                font-weight: Theme.weight-semibold;
+                color: Theme.text-primary;
+            }
+            Text {
+                text: root.hint;
+                font-family: Theme.font-family;
+                font-size: Theme.font-size-caption;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 46px;
+                height: 26px;
+                border-radius: 13px;
+                background: root.checked ? Theme.accent : Theme.hairline;
+                Rectangle {
+                    y: 3px;
+                    x: root.checked ? 23px : 3px;
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: root.checked ? Theme.playing-ink : Theme.text-primary;
+                    animate x { duration: 120ms; }
+                }
+            }
+        }
+    }
+    TouchArea {
+        clicked => { root.toggled(!root.checked); }
+    }
+}
+
+component ChoiceRow inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <[string]> names;
+    in property <[int]> values;
+    in property <int> current;
+    callback picked(int);
+
+    height: 96px;
+    border-radius: Theme.radius-control;
+    background: Theme.panel-fill;
+    border-width: Theme.hairline-width;
+    border-color: Theme.hairline;
+
+    VerticalLayout {
+        padding: Theme.space-16;
+        spacing: Theme.space-8;
+        Text {
+            text: root.label;
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-body;
+            font-weight: Theme.weight-semibold;
+            color: Theme.text-primary;
+        }
+        HorizontalLayout {
+            spacing: Theme.space-8;
+            alignment: start;
+            for name[i] in root.names: Rectangle {
+                width: 110px;
+                height: 28px;
+                border-radius: 14px;
+                background: root.values[i] == root.current ? Theme.accent : Theme.hairline;
+                Text {
+                    text: name;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-size-caption;
+                    color: root.values[i] == root.current ? Theme.playing-ink : Theme.text-primary;
+                }
+                TouchArea { clicked => { root.picked(root.values[i]); } }
+            }
+        }
+        Text {
+            text: root.hint;
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-caption;
+            color: Theme.text-secondary;
+            wrap: word-wrap;
+        }
+    }
+}
+
+export component SettingsScreen inherits Rectangle {
+    in-out property <bool> start-with-windows;
+    in-out property <bool> pause-on-fullscreen: true;
+    in property <string> status;
+    in-out property <int> fps: 30;
+    in-out property <int> quality: 2;
+    callback fps-selected(int);
+    callback quality-selected(int);
+    callback start-with-windows-toggled(bool);
+    callback pause-on-fullscreen-toggled(bool);
+
+    VerticalLayout {
+        alignment: start;
+        spacing: Theme.space-16;
+
+        Text {
+            text: "Settings";
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-display;
+            font-weight: Theme.weight-semibold;
+            color: Theme.text-primary;
+        }
+        SwitchRow {
+            label: "Start with Windows";
+            hint: "Starts the wallpaper engine hidden at login and restores your last wallpaper.";
+            checked: root.start-with-windows;
+            toggled(v) => { root.start-with-windows = v; root.start-with-windows-toggled(v); }
+        }
+        SwitchRow {
+            label: "Pause video when a fullscreen app is open";
+            hint: "Stops decoding while a game or fullscreen video is in front. The last frame stays.";
+            checked: root.pause-on-fullscreen;
+            toggled(v) => { root.pause-on-fullscreen = v; root.pause-on-fullscreen-toggled(v); }
+        }
+        ChoiceRow {
+            label: "Frame rate (video)";
+            hint: "Lower FPS uses less CPU and GPU and saves power. 60 is smoothest. RAM barely changes.";
+            names: ["24 FPS", "30 FPS", "60 FPS"];
+            values: [24, 30, 60];
+            current: root.fps;
+            picked(v) => { root.fps = v; root.fps-selected(v); }
+        }
+        ChoiceRow {
+            label: "Wallpaper quality";
+            hint: "High is full sharpness. Medium and Low draw at half and quarter size: a bit less RAM and GPU, softer picture. Applies right away.";
+            names: ["High", "Medium", "Low"];
+            values: [2, 1, 3];
+            current: root.quality;
+            picked(v) => { root.quality = v; root.quality-selected(v); }
+        }
+        Text {
+            text: root.status;
+            font-family: Theme.font-family;
+            font-size: Theme.font-size-caption;
+            color: Theme.text-tertiary;
+        }
+    }
+}
