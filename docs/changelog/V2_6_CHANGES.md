@@ -1,4 +1,4 @@
-# Rusty Wallpaper v2.6 (settings switches; on top of v2.5; compiled only, not run on Windows)
+# Rusty Wallpaper v2.6 (settings switches; on top of v2.5; Windows build)
 
 New: Settings page in the GUI (left sidebar > Settings) with two switches:
 - Start with Windows
