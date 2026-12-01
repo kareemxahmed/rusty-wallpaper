@@ -1,0 +1,203 @@
+import { Theme } from "theme.slint";
+import { Wallpaper } from "models.slint";
+import { Sidebar } from "components/sidebar.slint";
+import { LibraryScreen } from "screens/library.slint";
+import { PlaceholderScreen } from "screens/placeholder.slint";
+import { SettingsScreen } from "screens/settings.slint";
+import { DiagnosticsScreen } from "screens/diagnostics.slint";
+
+export component App inherits Window {
+    preferred-width: 1280px;
+    preferred-height: 760px;
+    min-width: 1100px;
+    min-height: 680px;
+    title: "Rusty Wallpaper";
+    background: Theme.bg-base;
+
+    in-out property <int> active-nav: 0;
+    in property <length> sidebar-blur: Theme.blur-sidebar;
+    in property <length> toolbar-blur: Theme.blur-panel;
+
+    in property <[Wallpaper]> wallpapers;
+    in property <bool> library-empty;
+    in property <int> active-id: -1;
+    in-out property <string> query;
+    in-out property <string> chip: "All";
+    in-out property <string> sort-order: "Name";
+    in-out property <string> apply-status: "";
+    in-out property <length> scroll-y;
+
+    // Dev-only snapshot state. Normal GUI leaves all three at -1.
+    in property <int> hover-id: -1;
+    in property <int> confirm-id: -1;
+    in property <int> rename-id: -1;
+    in-out property <int> invalid-rename-id: -1;
+    // One card at a time is in edit mode. A positive outside-click-id asks
+    // that card to commit and leave edit mode before the click acts.
+    in-out property <int> edit-id: -1;
+    in-out property <int> outside-click-id: -1;
+
+    in-out property <bool> opt-start-with-windows;
+    in-out property <bool> opt-pause-fullscreen: true;
+    in-out property <string> opt-status: "";
+    in-out property <int> opt-fps: 30;
+    in-out property <int> opt-quality: 2;
+    callback fps-selected(int);
+    callback quality-selected(int);
+    in-out property <string> diag-ram: "-";
+    in-out property <string> diag-peak: "";
+    in-out property <string> diag-cpu: "-";
+    in-out property <string> diag-fps: "-";
+    in-out property <string> diag-fps-sub: "";
+    in-out property <string> diag-state: "Checking...";
+    in-out property <string> diag-reason: "";
+    in-out property <string> diag-video: "";
+    in-out property <string> diag-file: "";
+    in-out property <string> diag-copy-label: "Copy report";
+    in-out property <bool> diag-ok;
+    in-out property <bool> diag-paused;
+    in-out property <bool> diag-goal;
+    callback diagnostics-refresh();
+    callback diagnostics-copy();
+    Timer {
+        running: root.active-nav == 3;
+        interval: 1s;
+        triggered => { root.diagnostics-refresh(); }
+    }
+    callback settings-opened();
+    callback start-with-windows-toggled(bool);
+    callback pause-on-fullscreen-toggled(bool);
+    changed active-nav => { if root.active-nav == 2 { root.settings-opened(); } if root.active-nav == 3 { root.diagnostics-refresh(); } }
+    callback query-changed(string);
+    callback chip-changed(string);
+    callback sort-toggled();
+    callback card-clicked(int);
+    callback add-wallpaper();
+    callback rename-submitted(int, string) -> bool;
+    callback remove-confirmed(int);
+    callback outside-interaction();
+    callback rename-started(int);
+    callback rename-finished(int);
+    callback rename-cancelled(int);
+
+    outside-interaction => { root.outside-click-id = root.edit-id; }
+    rename-started(id) => {
+        if (root.edit-id >= 0 && root.edit-id != id) { root.outside-click-id = root.edit-id; }
+        root.edit-id = id;
+    }
+    rename-finished(id) => {
+        if (root.edit-id == id) { root.edit-id = -1; }
+        root.outside-click-id = -1;
+    }
+    rename-cancelled(id) => {
+        if (root.edit-id == id) { root.edit-id = -1; }
+        root.outside-click-id = -1;
+    }
+
+    // Backdrop: base colour plus three radial glows. Positions and radii are
+    // fractions of the window so they scale with the window.
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: @radial-gradient(circle root.width * Theme.glow-radius-blue at root.width * 0.12 root.height * 0.02,
+            Theme.glow-blue 0%, Theme.glow-blue-mid 35%, Theme.glow-blue-fade 70%, transparent 100%);
+    }
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: @radial-gradient(circle root.width * Theme.glow-radius-violet at root.width * 0.96 root.height * 0.42,
+            Theme.glow-violet 0%, Theme.glow-violet-mid 35%, Theme.glow-violet-fade 70%, transparent 100%);
+    }
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        background: @radial-gradient(circle root.width * Theme.glow-radius-warm at root.width * 0.45 root.height * 1.06,
+            Theme.glow-warm 0%, Theme.glow-warm-mid 35%, Theme.glow-warm-fade 70%, transparent 100%);
+    }
+
+    Sidebar {
+        x: 0;
+        y: 0;
+        active-index: root.active-nav;
+        blur-sigma: root.sidebar-blur;
+        outside-interaction => { root.outside-interaction(); }
+        navigate(index) => { root.active-nav = index; }
+    }
+
+    Rectangle {
+        x: Theme.sidebar-width;
+        y: 0;
+        width: root.width - Theme.sidebar-width;
+        height: root.height;
+
+        VerticalLayout {
+            padding: Theme.content-padding;
+            spacing: Theme.title-gap;
+
+            if root.active-nav == 0: Text {
+                text: "Library";
+                font-family: Theme.font-family;
+                font-size: Theme.font-size-display;
+                font-weight: Theme.weight-semibold;
+                color: Theme.text-primary;
+            }
+            if root.active-nav == 0 && root.apply-status != "": Text {
+                text: root.apply-status;
+                font-family: Theme.font-family;
+                font-size: Theme.font-size-caption;
+                color: Theme.text-tertiary;
+            }
+            if root.active-nav == 0: LibraryScreen {
+                wallpapers: root.wallpapers;
+                active-id: root.active-id;
+                query: root.query;
+                chip: root.chip;
+                sort-order: root.sort-order;
+                toolbar-blur: root.toolbar-blur;
+                library-empty: root.library-empty;
+                scroll-y: root.scroll-y;
+                force-hover-id: root.hover-id;
+                force-confirm-id: root.confirm-id;
+                force-rename-id: root.rename-id;
+                force-invalid-id: root.invalid-rename-id;
+                edit-id: root.edit-id;
+                outside-click-id: root.outside-click-id;
+                query-changed(text) => { root.query = text; root.query-changed(text); }
+                chip-changed(kind) => { root.chip-changed(kind); }
+                sort-toggled => { root.sort-toggled(); }
+                card-clicked(id) => { root.card-clicked(id); }
+                add-wallpaper => { root.add-wallpaper(); }
+                outside-interaction => { root.outside-interaction(); }
+                rename-started(id) => { root.rename-started(id); }
+                rename-submitted(id, text) => { return root.rename-submitted(id, text); }
+                rename-finished(id) => { root.rename-finished(id); }
+                rename-cancelled(id) => { root.rename-cancelled(id); }
+                remove-confirmed(id) => { root.remove-confirmed(id); }
+            }
+            if root.active-nav == 1: PlaceholderScreen {
+                heading: "Discover";
+                message: "coming later";
+            }
+            if root.active-nav == 2: SettingsScreen {
+                start-with-windows <=> root.opt-start-with-windows;
+                pause-on-fullscreen <=> root.opt-pause-fullscreen;
+                status: root.opt-status;
+                fps <=> root.opt-fps;
+                quality <=> root.opt-quality;
+                fps-selected(v) => { root.fps-selected(v); }
+                quality-selected(v) => { root.quality-selected(v); }
+                start-with-windows-toggled(v) => { root.start-with-windows-toggled(v); }
+                pause-on-fullscreen-toggled(v) => { root.pause-on-fullscreen-toggled(v); }
+            }
+            if root.active-nav == 3: DiagnosticsScreen {
+                ram: root.diag-ram; peak: root.diag-peak; cpu: root.diag-cpu;
+                fps: root.diag-fps; fps-sub: root.diag-fps-sub;
+                state: root.diag-state; reason: root.diag-reason;
+                video: root.diag-video; file: root.diag-file;
+                copy-label: root.diag-copy-label;
+                ok: root.diag-ok; paused: root.diag-paused; goal: root.diag-goal;
+                copy-clicked => { root.diagnostics-copy(); }
+            }
+        }
+    }
+}
