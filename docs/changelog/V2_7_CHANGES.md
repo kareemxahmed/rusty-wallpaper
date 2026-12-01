@@ -9,4 +9,4 @@ Test
 1. Leave the old engine running. Open the new rusty_gui.exe, go to Settings, toggle both switches. It should work with no error (a short pause while the engine restarts is normal).
 2. Right-click the tray icon: only Open, Clear wallpaper, Quit.
 
-Untested: built on Linux, never run on Windows.
+Windows only. Built for Windows and tested on Windows by the author.
