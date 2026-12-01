@@ -1,0 +1,443 @@
+import { Theme } from "../theme.slint";
+import { Wallpaper } from "../models.slint";
+
+// Small helper: reports focus loss so an inline rename commits when the user
+// clicks elsewhere. `changed` is only legal on a child's public property.
+component FocusWatcher inherits Rectangle {
+    in property <bool> focused;
+    callback focus-lost();
+    changed focused => {
+        if (!root.focused) { root.focus-lost(); }
+    }
+}
+
+// Watches the App-wide commit request. Property `changed` callbacks only work
+// on a child's public property, hence these tiny observer components.
+component IntWatcher inherits Rectangle {
+    in property <int> value;
+    callback triggered(int);
+    changed value => { root.triggered(root.value); }
+}
+
+component ExitWatcher inherits Rectangle {
+    in property <int> tick;
+    callback exit();
+    changed tick => { root.exit(); }
+}
+
+export component WallpaperCard inherits Rectangle {
+    in property <Wallpaper> item;
+    in property <bool> active;
+    in property <length> card-width;
+    // Shared edit state: exactly one card can be renaming at a time.
+    in property <int> edit-id: -1;
+    in property <int> outside-click-id: -1;
+    // Dev-only snapshot overrides (normal UI leaves these at -1).
+    in property <int> force-hover-id: -1;
+    in property <int> force-confirm-id: -1;
+    in property <int> force-rename-id: -1;
+    in property <int> force-invalid-id: -1;
+
+    callback clicked();
+    callback outside-interaction();
+    callback rename-started(int);
+    // Returns false when the Rust side rejects the name (empty/whitespace).
+    callback rename-submitted(int, string) -> bool;
+    callback rename-finished(int);
+    callback rename-cancelled(int);
+    callback remove-confirmed(int);
+
+    private property <bool> confirm-local;
+    private property <bool> invalid-local;
+    private property <bool> committing;
+    private property <int> exit-tick;
+    private property <string> draft: root.item.title;
+
+    out property <bool> invalid-name: root.force-invalid-id == root.item.id || root.invalid-local;
+    out property <bool> renaming: root.force-rename-id == root.item.id || root.edit-id == root.item.id;
+    out property <bool> confirming: root.force-confirm-id == root.item.id || root.confirm-local;
+    // ROOT CAUSE of flicker: the card TouchArea is a sibling of the two button
+    // TouchAreas. When the pointer enters a button, Slint removes the card
+    // TouchArea from the hit-test stack and sends it MouseEvent::Exit, so its
+    // has-hover goes false. Hover must therefore include both buttons too.
+    out property <bool> card-hovered: root.force-hover-id == root.item.id || ta.has-hover || pencil-ta.has-hover || trash-ta.has-hover;
+    out property <bool> showing-actions: root.card-hovered && !root.renaming && !root.confirming;
+
+    function start-rename() {
+        root.draft = root.item.title;
+        root.invalid-local = false;
+        root.rename-started(root.item.id);
+    }
+    function commit-rename() {
+        if (root.committing || !root.renaming) { return; }
+        root.committing = true;
+        // Clear selection and focus before the TextInput is destroyed.
+        root.exit-tick += 1;
+        let accepted = root.rename-submitted(root.item.id, root.draft);
+        root.invalid-local = !accepted;
+        root.rename-finished(root.item.id);
+        root.committing = false;
+    }
+    function cancel-rename() {
+        if (root.committing || !root.renaming) { return; }
+        root.committing = true;
+        root.exit-tick += 1;
+        root.draft = root.item.title;
+        root.invalid-local = false;
+        root.rename-cancelled(root.item.id);
+        root.committing = false;
+    }
+    function cancel-confirm() {
+        root.confirm-local = false;
+    }
+
+    width: root.card-width;
+    border-radius: Theme.radius-selected;
+    border-width: 2px;
+    border-color: root.active ? Theme.accent : transparent;
+    background: root.active ? Theme.accent-fill-subtle : transparent;
+
+    // Declared before the content so the TextInput and action buttons sit
+    // above it in hit-test order; clicks inside the field never reach `ta`.
+    ta := TouchArea {
+        width: 100%;
+        height: 100%;
+        clicked => {
+            // Any click on the card outside the name field.
+            root.outside-interaction();
+            if (!root.confirming) { root.clicked(); }
+        }
+    }
+
+    IntWatcher {
+        width: 0;
+        height: 0;
+        value: root.outside-click-id;
+        triggered(id) => {
+            if (id == root.item.id && root.renaming) { root.commit-rename(); }
+        }
+    }
+
+    VerticalLayout {
+        padding: Theme.card-inset;
+        spacing: Theme.space-8;
+
+        thumb := Rectangle {
+            height: (root.card-width - 2 * Theme.card-inset) / Theme.thumbnail-ratio;
+            border-radius: Theme.radius-panel;
+            background: @linear-gradient(135deg, root.item.c1 0%, root.item.c2 50%, root.item.c3 100%);
+            drop-shadow-color: Theme.shadow-color;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-offset-y;
+
+            if root.item.thumb.width > 0: Rectangle {
+                width: 100%;
+                height: 100%;
+                border-radius: Theme.radius-panel;
+                clip: true;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.item.thumb;
+                    image-fit: ImageFit.cover;
+                }
+            }
+
+            if root.item.missing: Text {
+                width: 100%;
+                height: 100%;
+                text: "Missing";
+                font-family: Theme.font-family;
+                font-size: Theme.font-size-body;
+                color: Theme.text-secondary;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+
+            Rectangle {
+                width: 100%;
+                height: 100%;
+                border-radius: Theme.radius-panel;
+                border-width: Theme.hairline-width;
+                border-color: Theme.hairline;
+                background: transparent;
+            }
+
+            HorizontalLayout {
+                x: Theme.space-8;
+                y: Theme.space-8;
+                width: badge-text.preferred-width + 2 * Theme.space-2;
+                height: Theme.badge-height;
+                alignment: start;
+                cross-axis-alignment: stretch;
+                Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: Theme.radius-chip;
+                    background: Theme.badge-fill;
+                    HorizontalLayout {
+                        padding-left: Theme.space-2;
+                        padding-right: Theme.space-2;
+                        cross-axis-alignment: center;
+                        badge-text := Text {
+                            text: root.item.kind;
+                            font-size: Theme.font-size-caption;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            if root.active: HorizontalLayout {
+                x: thumb.width - (playing-text.preferred-width + 2 * Theme.space-2) - Theme.space-8;
+                y: Theme.space-8;
+                width: playing-text.preferred-width + 2 * Theme.space-2;
+                height: Theme.badge-height;
+                alignment: start;
+                cross-axis-alignment: stretch;
+                Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    border-radius: Theme.radius-chip;
+                    background: Theme.playing-fill;
+                    HorizontalLayout {
+                        padding-left: Theme.space-2;
+                        padding-right: Theme.space-2;
+                        cross-axis-alignment: center;
+                        playing-text := Text {
+                            text: "Playing";
+                            font-size: Theme.font-size-caption;
+                            font-weight: Theme.weight-semibold;
+                            color: Theme.playing-ink;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                width: 100%;
+                height: 100%;
+                border-radius: Theme.radius-panel;
+                background: root.card-hovered ? Theme.hover-lift : transparent;
+                animate background { duration: Theme.motion-fast; }
+            }
+        }
+
+        if !root.renaming: Text {
+            text: root.item.title;
+            font-size: Theme.font-size-body;
+            font-weight: Theme.weight-medium;
+            color: Theme.text-primary;
+        }
+        if root.renaming: Rectangle {
+            height: Theme.rename-height;
+            border-radius: Theme.radius-control;
+            border-width: 2 * Theme.hairline-width;
+            border-color: root.invalid-name ? Theme.danger : Theme.accent;
+            background: Theme.overlay-fill;
+            animate border-color { duration: Theme.motion-fast; }
+            HorizontalLayout {
+                padding-left: Theme.space-8;
+                padding-right: Theme.space-8;
+                title-input := TextInput {
+                    text: root.draft;
+                    font-family: Theme.font-family;
+                    font-size: Theme.font-size-body;
+                    font-weight: Theme.weight-medium;
+                    color: Theme.text-primary;
+                    vertical-alignment: center;
+                    edited => { root.draft = self.text; root.invalid-local = false; }
+                    accepted => { root.commit-rename(); }
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) {
+                            root.cancel-rename();
+                            return EventResult.accept;
+                        }
+                        return EventResult.reject;
+                    }
+                    init => { self.focus(); self.select-all(); }
+                }
+            }
+            FocusWatcher {
+                width: 0;
+                height: 0;
+                focused: title-input.has-focus;
+                focus-lost => { root.commit-rename(); }
+            }
+            ExitWatcher {
+                width: 0;
+                height: 0;
+                tick: root.exit-tick;
+                exit => {
+                    title-input.set-selection-offsets(0, 0);
+                    title-input.clear-focus();
+                }
+            }
+        }
+        Text {
+            text: root.item.caption;
+            font-size: Theme.font-size-caption;
+            color: Theme.text-tertiary;
+        }
+    }
+
+    // Hover actions: bottom-right of the thumbnail, 8px inset. Both buttons
+    // stay instantiated (opacity, not `if`) so a button's own TouchArea can
+    // report hover before the card TouchArea's Exit event hides anything.
+    Rectangle {
+        x: Theme.card-inset + thumb.width - 2 * Theme.action-size - Theme.space-8 - Theme.space-4;
+        y: Theme.card-inset + thumb.height - Theme.action-size - Theme.space-8;
+        width: Theme.action-size;
+        height: Theme.action-size;
+        opacity: root.showing-actions ? 1 : 0;
+        border-radius: Theme.radius-chip;
+        border-width: Theme.hairline-width;
+        border-color: pencil-ta.has-hover ? Theme.pencil-border-hover : Theme.action-border;
+        background: pencil-ta.pressed ? Theme.pencil-fill-pressed :
+            (pencil-ta.has-hover ? Theme.pencil-fill-hover : Theme.action-fill);
+        animate opacity, background, border-color { duration: Theme.motion-fast; }
+        Path {
+            width: Theme.action-icon-size;
+            height: Theme.action-icon-size;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            commands: "M 2 14 L 2 10.5 L 10.5 2 L 13.5 5 L 5 13.5 Z M 9 3.5 L 12.5 7";
+            stroke: pencil-ta.has-hover ? Theme.accent : Theme.action-icon;
+            stroke-width: Theme.icon-stroke;
+            fill: transparent;
+            animate stroke { duration: Theme.motion-fast; }
+        }
+        pencil-ta := TouchArea {
+            width: 100%;
+            height: 100%;
+            enabled: !root.renaming && !root.confirming;
+            clicked => { root.outside-interaction(); root.start-rename(); }
+        }
+    }
+
+    Rectangle {
+        x: Theme.card-inset + thumb.width - Theme.action-size - Theme.space-8;
+        y: Theme.card-inset + thumb.height - Theme.action-size - Theme.space-8;
+        width: Theme.action-size;
+        height: Theme.action-size;
+        opacity: root.showing-actions ? 1 : 0;
+        border-radius: Theme.radius-chip;
+        border-width: Theme.hairline-width;
+        border-color: trash-ta.has-hover ? Theme.trash-border-hover : Theme.action-border;
+        background: trash-ta.pressed ? Theme.trash-fill-pressed :
+            (trash-ta.has-hover ? Theme.trash-fill-hover : Theme.action-fill);
+        animate opacity, background, border-color { duration: Theme.motion-fast; }
+        Path {
+            width: Theme.action-icon-size;
+            height: Theme.action-icon-size;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            viewbox-x: 0;
+            viewbox-y: 0;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            commands: "M 3 5 L 13 5 M 6 5 L 6 3 L 10 3 L 10 5 M 5 5 L 5 14 L 11 14 L 11 5 M 7 8 L 7 12 M 9 8 L 9 12";
+            stroke: trash-ta.has-hover ? Theme.danger : Theme.action-icon;
+            stroke-width: Theme.icon-stroke;
+            fill: transparent;
+            animate stroke { duration: Theme.motion-fast; }
+        }
+        trash-ta := TouchArea {
+            width: 100%;
+            height: 100%;
+            enabled: !root.renaming && !root.confirming;
+            clicked => { root.outside-interaction(); root.confirm-local = true; }
+        }
+    }
+
+    // Confirmation lives inside the card's 2px border + 10px inset, over the
+    // text area only. One HorizontalLayout keeps question and both labels on
+    // the same vertical centre; it cannot cover the active card border.
+    if root.confirming: Rectangle {
+        x: Theme.confirm-border-inset + Theme.card-inset;
+        y: Theme.confirm-border-inset + Theme.card-inset + thumb.height + Theme.space-8;
+        width: root.width - 2 * (Theme.confirm-border-inset + Theme.card-inset);
+        height: Theme.confirm-height;
+        border-radius: Theme.radius-control;
+        background: Theme.confirm-fill;
+        // Swallow background clicks so the card is not activated.
+        TouchArea { width: 100%; height: 100%; }
+        FocusScope {
+            width: 0;
+            height: 0;
+            init => { self.focus(); }
+            key-pressed(event) => {
+                if (event.text == Key.Escape) {
+                    root.cancel-confirm();
+                    return EventResult.accept;
+                }
+                return EventResult.reject;
+            }
+        }
+        HorizontalLayout {
+            padding-left: Theme.space-12;
+            padding-right: Theme.space-12;
+            spacing: Theme.space-8;
+            cross-axis-alignment: center;
+            Text {
+                text: root.card-width < Theme.confirm-short-width ? "Remove?" : "Remove from library?";
+                font-family: Theme.font-family;
+                font-size: Theme.confirm-question-size;
+                color: Theme.text-primary;
+                horizontal-alignment: left;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                width: 62px;
+                height: Theme.confirm-button-height;
+                border-radius: Theme.radius-control;
+                background: Theme.danger-fill;
+                border-width: Theme.hairline-width;
+                border-color: Theme.danger-border;
+                HorizontalLayout {
+                    padding-left: Theme.space-12;
+                    padding-right: Theme.space-12;
+                    cross-axis-alignment: center;
+                    Text {
+                        text: "Remove";
+                        font-size: Theme.font-size-caption;
+                        color: Theme.danger;
+                        vertical-alignment: center;
+                    }
+                }
+                TouchArea {
+                    width: 100%;
+                    height: 100%;
+                    clicked => { root.confirm-local = false; root.remove-confirmed(root.item.id); }
+                }
+            }
+            Rectangle {
+                width: 56px;
+                height: Theme.confirm-button-height;
+                border-radius: Theme.radius-control;
+                background: Theme.cancel-fill;
+                border-width: Theme.hairline-width;
+                border-color: Theme.hairline;
+                HorizontalLayout {
+                    padding-left: Theme.space-12;
+                    padding-right: Theme.space-12;
+                    cross-axis-alignment: center;
+                    Text {
+                        text: "Cancel";
+                        font-size: Theme.font-size-caption;
+                        color: Theme.text-secondary;
+                        vertical-alignment: center;
+                    }
+                }
+                TouchArea { width: 100%; height: 100%; clicked => { root.cancel-confirm(); } }
+            }
+        }
+    }
+}
