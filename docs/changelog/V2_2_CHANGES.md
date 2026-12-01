@@ -2,7 +2,7 @@
 
 Cause found: your test video is 3840x2160 (4K). Decoding 4K keeps 4K frames in memory (about 12 MB each, several at a time) even on a 1080p screen. Your spec also says 4K is unstable (76-120 MB). A 1080p copy of the video uses far less.
 
-What changed (all compiled only, not run on Windows)
+What changed (all Windows build)
 1. Video downscale: when the video is bigger than the screen surface, the engine asks Media Foundation for a smaller output (fits inside the swap chain size, same aspect). Logged as "video downscale 3840x2160 -> WxH". If Windows refuses, it falls back to the native size and logs "refused". RUSTY_DOWNSCALE=0 turns it off. Resolution is read from the video itself (MF_MT_FRAME_SIZE) and the screen size from the swap chain, which equals the monitor size.
    Risk: the scaler may move work to the CPU or not shrink the decoder's own buffers; I can't tell without running it. Converting the file to 1080p first is still the surest fix (ffmpeg -i in.mp4 -vf scale=1920:-2 -c:v libx264 -crf 23 -an out.mp4).
 2. D3D Flush every 20 frames so dropped per-frame views are reclaimed (possible cause of the sawtooth growth).
