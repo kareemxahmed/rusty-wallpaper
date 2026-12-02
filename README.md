@@ -79,4 +79,6 @@ The engine log is `%LOCALAPPDATA%\RustyWallpaper\engine.log`.
 
 ## License
 
-MIT. See `LICENSE`.
+GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later). See `LICENSE`.
+
+Copyright (C) 2026 Kareem Ahmed. This program is free software: you can redistribute it and/or modify it under the terms of the GPL. It comes with ABSOLUTELY NO WARRANTY.
