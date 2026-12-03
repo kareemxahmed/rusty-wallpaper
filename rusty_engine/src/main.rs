@@ -1,7 +1,6 @@
 // Rusty Wallpaper engine E1: tray, single instance, still image behind icons.
 // Never changes Windows wallpaper settings. Standalone surfaces only.
 #![allow(non_snake_case)]
-#![windows_subsystem = "windows"]
 
 mod video;
 mod system;
@@ -285,13 +284,20 @@ struct AppState {
     fps: u32,
     #[serde(default = "default_quality")]
     quality: u32,
+    #[serde(default)]
+    pause_battery: bool,
+    #[serde(default)]
+    pause_maximized: bool,
+    #[serde(default = "default_scale_mode")]
+    scale_mode: String,
 }
+fn default_scale_mode() -> String { "fill".to_string() }
 fn default_fps() -> u32 { 30 }
 fn default_quality() -> u32 { 2 }
 fn default_true() -> bool { true }
 impl AppState {
     const fn new() -> Self {
-        Self { v: 1, path: None, scaling: String::new(), pid: 0, kind: String::new(), auto_pause: true, autostart: false, fps: 30, quality: 2 }
+        Self { v: 1, path: None, scaling: String::new(), pid: 0, kind: String::new(), auto_pause: true, autostart: false, fps: 30, quality: 2, pause_battery: false, pause_maximized: false, scale_mode: String::new() }
     }
     fn state_file() -> PathBuf {
         let root = std::env::var("APPDATA").unwrap_or_default();
@@ -337,6 +343,12 @@ struct Request {
     auto_pause: Option<bool>,
     #[serde(default)]
     quality: Option<u32>,
+    #[serde(default)]
+    pause_battery: Option<bool>,
+    #[serde(default)]
+    pause_maximized: Option<bool>,
+    #[serde(default)]
+    scale_mode: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -556,7 +568,11 @@ fn diagnostics_json() -> String {
     let paused = system::VIDEO_PAUSED.load(Ordering::Relaxed);
     let auto_pause = system::AUTO_PAUSE.load(Ordering::Relaxed);
     let (state, reason) = match st.kind.as_str() {
-        "video" if paused => ("Paused", "A fullscreen app is in front, so decoding is stopped. The last frame stays on screen."),
+        "video" if paused => ("Paused", match system::PAUSE_REASON.load(Ordering::Relaxed) {
+            2 => "The laptop is on battery, so decoding is stopped. The last frame stays on screen.",
+            3 => "An app window is maximized, so decoding is stopped. The last frame stays on screen.",
+            _ => "A fullscreen app is in front, so decoding is stopped. The last frame stays on screen.",
+        }),
         "video" => ("Playing video", if auto_pause { "Will pause automatically when a fullscreen app opens." } else { "Auto-pause is off, so it keeps playing under fullscreen apps." }),
         "image" => ("Still image", "Nothing is decoding. A still image uses the least RAM."),
         _ => ("Idle", "No wallpaper is set."),
@@ -1403,14 +1419,13 @@ fn remove_tray() {
 
 fn open_gui() {
     unsafe {
-        let exe = std::env::current_exe()
-            .unwrap_or_default()
-            .parent()
-            .unwrap_or_else(|| std::path::Path::new("."))
-            .join("rusty_gui.exe");
+        // The engine and the GUI are the same exe now. The GUI is the other running copy.
+        let exe = std::env::current_exe().unwrap_or_default();
+        let my_pid = std::process::id();
+        let exe_name = exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
         let existing = process_snapshot()
             .into_iter()
-            .find(|p| p.name.eq_ignore_ascii_case("rusty_gui.exe"))
+            .find(|p| p.pid != my_pid && p.name.eq_ignore_ascii_case(&exe_name))
             .map(|p| p.pid);
         let mut focused = false;
         if let Some(pid) = existing {
@@ -1784,7 +1799,7 @@ fn verify_thread(seconds: u64, hidden_ptr: usize) {
                 r"\Processor Information(_Total)\% Processor Performance",
                 r"\GPU Engine(*)\Utilization Percentage",
                 r"\GPU Process Memory(*)\Dedicated Usage",
-                r"\Process(rusty_engine*)\Working Set - Private",
+                r"\Process(rusty_wallpaper*)\Working Set - Private",
             ]);
             while Instant::now() < window_start {
                 std::thread::sleep(Duration::from_millis(20));
@@ -1995,6 +2010,9 @@ fn ok_response() -> String {
             s.auto_pause = system::AUTO_PAUSE.load(Ordering::Relaxed);
             s.fps = VIDEO_FPS.load(Ordering::Relaxed);
             s.quality = SWAP_MODE.load(Ordering::Relaxed);
+            s.pause_battery = system::PAUSE_BATTERY.load(Ordering::Relaxed);
+            s.pause_maximized = system::PAUSE_MAXIMIZED.load(Ordering::Relaxed);
+            if Scaling::parse(&s.scale_mode).is_none() { s.scale_mode = "fill".to_string(); }
             s
         }),
         error: None,
@@ -2166,6 +2184,34 @@ fn handle_ipc_requests() {
                         st.save();
                         engine_log(&format!("auto-pause -> {} (from GUI)", on));
                     }
+                    if let Some(on) = req.pause_battery {
+                        system::PAUSE_BATTERY.store(on, Ordering::Relaxed);
+                        let mut st = APP_STATE.lock().unwrap();
+                        st.pause_battery = on;
+                        st.save();
+                        engine_log(&format!("pause on battery -> {} (from GUI)", on));
+                    }
+                    if let Some(on) = req.pause_maximized {
+                        system::PAUSE_MAXIMIZED.store(on, Ordering::Relaxed);
+                        let mut st = APP_STATE.lock().unwrap();
+                        st.pause_maximized = on;
+                        st.save();
+                        engine_log(&format!("pause when maximized -> {} (from GUI)", on));
+                    }
+                    let mut scale_changed = false;
+                    if let Some(m) = req.scale_mode.as_deref() {
+                        if let Some(sc) = Scaling::parse(m) {
+                            let mut st = APP_STATE.lock().unwrap();
+                            let name = sc.name().to_string();
+                            if st.scale_mode != name || st.scaling != name {
+                                st.scale_mode = name.clone();
+                                if st.path.is_some() { st.scaling = name; }
+                                st.save();
+                                scale_changed = true;
+                            }
+                            engine_log(&format!("scaling -> {} (from GUI)", m));
+                        }
+                    }
                     // Frame rate and render quality: persist, then re-apply the current
                     // wallpaper so the change shows right away.
                     let mut reapply = false;
@@ -2185,6 +2231,7 @@ fn handle_ipc_requests() {
                         st.save();
                         engine_log(&format!("quality -> {} (from GUI)", q));
                     }
+                    if scale_changed { reapply = true; }
                     if reapply {
                         let cur = {
                             let st = APP_STATE.lock().unwrap();
@@ -2203,7 +2250,10 @@ fn handle_ipc_requests() {
                 }
                 "set_wallpaper" => {
                     let path = req.path.unwrap_or_default();
-                    let scaling = req.scaling.unwrap_or_else(|| "fill".to_string());
+                    let scaling = req.scaling.unwrap_or_else(|| {
+                        let m = APP_STATE.lock().unwrap().scale_mode.clone();
+                        if Scaling::parse(&m).is_some() { m } else { "fill".to_string() }
+                    });
                     if let Some(fps) = req.fps_cap {
                         VIDEO_FPS.store(fps.clamp(1, 60), Ordering::Relaxed);
                     }
@@ -2418,6 +2468,10 @@ fn real_main() -> i32 {
     if args.quit {
         return quit_other_instance();
     }
+    // Keep the Start with Windows entry pointing at this exe (older versions used rusty_engine.exe).
+    if system::autostart_enabled() {
+        let _ = system::set_autostart(true);
+    }
     VERBOSE.store(args.verbose, Ordering::Relaxed);
     // Experiment switches (no rebuild needed): RUSTY_WARP=0|1 (stills), RUSTY_SWAP=0|1|2, RUSTY_FPS=1..60 (video).
     if let Ok(v) = std::env::var("RUSTY_WARP") { WARP.store(v != "0", Ordering::Relaxed); }
@@ -2509,6 +2563,14 @@ fn real_main() -> i32 {
         APP_STATE.lock().unwrap().quality = SWAP_MODE.load(Ordering::Relaxed);
         system::AUTO_PAUSE.store(saved.auto_pause, Ordering::Relaxed);
         APP_STATE.lock().unwrap().auto_pause = saved.auto_pause;
+        system::PAUSE_BATTERY.store(saved.pause_battery, Ordering::Relaxed);
+        system::PAUSE_MAXIMIZED.store(saved.pause_maximized, Ordering::Relaxed);
+        {
+            let mut st = APP_STATE.lock().unwrap();
+            st.pause_battery = saved.pause_battery;
+            st.pause_maximized = saved.pause_maximized;
+            st.scale_mode = saved.scale_mode.clone();
+        }
         if let Some(path) = saved.path {
             if PathBuf::from(&path).exists() {
                 if let Err((code, message)) = apply_image(&path, &saved.scaling) {
@@ -2626,8 +2688,22 @@ fn attach_parent_console() {
     }
 }
 
-fn main() {
-    attach_parent_console();
+/// Entry point of the engine. Used by the GUI exe (`rusty_wallpaper.exe --engine`).
+pub fn engine_main() {
+    // No console window, ever, unless the user starts the engine from a terminal with a CLI flag.
+    let cli = std::env::args().skip(1).any(|a| matches!(a.as_str(), "--verbose" | "--quit" | "--verify"));
+    if cli {
+        attach_parent_console();
+    } else {
+        unsafe {
+            let _ = windows::Win32::System::Console::FreeConsole();
+        }
+    }
     let code = real_main();
     std::process::exit(code);
+}
+
+#[allow(dead_code)]
+fn main() {
+    engine_main();
 }
