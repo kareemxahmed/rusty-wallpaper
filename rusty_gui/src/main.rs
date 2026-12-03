@@ -2,6 +2,9 @@
 mod ipc;
 mod library;
 mod mock_data;
+#[path = "../../rusty_engine/src/main.rs"]
+#[allow(dead_code, unused, non_snake_case)]
+mod engine;
 
 slint::include_modules!();
 
@@ -301,6 +304,11 @@ fn start_decodes(app: &App, state: &State, thumbs: &Thumbs, items: &[LibraryItem
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // Hidden engine mode: same exe, no window, tray icon only.
+    if std::env::args().skip(1).any(|a| a == "--engine") {
+        engine::engine_main();
+        return Ok(());
+    }
     // Single-instance focus: a second GUI launch restores/focuses the first
     // window and exits. Uses the window title; no extra dependency.
     unsafe {
@@ -387,6 +395,18 @@ fn main() -> Result<(), slint::PlatformError> {
         app.set_chip(SharedString::from("Video"));
         app.set_sort_order(SharedString::from("Kind"));
     }
+    // Newer Settings rows (pause on battery / maximized, scaling): the engine keeps the values.
+    fn apply_extra(app: &App, state: &serde_json::Value) {
+        app.set_opt_pause_battery(state.get("pause_battery").and_then(|v| v.as_bool()).unwrap_or(false));
+        app.set_opt_pause_maximized(state.get("pause_maximized").and_then(|v| v.as_bool()).unwrap_or(false));
+        let idx = match state.get("scale_mode").and_then(|v| v.as_str()).unwrap_or("fill") {
+            "fit" => 1,
+            "stretch" => 2,
+            "center" => 3,
+            _ => 0,
+        };
+        app.set_opt_scale(idx);
+    }
     // Settings page: the engine is the single source of truth (registry + state.json),
     // so the tray menu and this page always agree. Re-read every time the page opens.
     {
@@ -396,8 +416,10 @@ fn main() -> Result<(), slint::PlatformError> {
             std::thread::spawn(move || {
                 let result = ipc::options(None, None);
                 let perf = ipc::perf_options(None, None);
+                let extra = ipc::get_state();
                 let _ = slint::invoke_from_event_loop(move || {
                     if let Some(app) = weak.upgrade() {
+                        if let Ok(st) = extra { apply_extra(&app, &st); }
                         if let Ok((f, q)) = perf {
                             app.set_opt_fps(f as i32);
                             app.set_opt_quality(q as i32);
@@ -415,6 +437,61 @@ fn main() -> Result<(), slint::PlatformError> {
             });
         });
     }
+    {
+        let weak = app.as_weak();
+        app.on_pause_on_battery_toggled(move |on| {
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let r = ipc::set_option("pause_battery", serde_json::json!(on));
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = weak.upgrade() {
+                        match r {
+                            Ok(st) => { apply_extra(&app, &st); app.set_opt_status(SharedString::from("")); }
+                            Err(e) => app.set_opt_status(SharedString::from(format!("Couldn't change it: {}", e))),
+                        }
+                    }
+                });
+            });
+        });
+    }
+    {
+        let weak = app.as_weak();
+        app.on_pause_on_maximized_toggled(move |on| {
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let r = ipc::set_option("pause_maximized", serde_json::json!(on));
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = weak.upgrade() {
+                        match r {
+                            Ok(st) => { apply_extra(&app, &st); app.set_opt_status(SharedString::from("")); }
+                            Err(e) => app.set_opt_status(SharedString::from(format!("Couldn't change it: {}", e))),
+                        }
+                    }
+                });
+            });
+        });
+    }
+    {
+        let weak = app.as_weak();
+        app.on_scale_selected(move |v| {
+            let weak = weak.clone();
+            let name = match v { 1 => "fit", 2 => "stretch", 3 => "center", _ => "fill" };
+            std::thread::spawn(move || {
+                let r = ipc::set_option("scale_mode", serde_json::json!(name));
+                let _ = slint::invoke_from_event_loop(move || {
+                    if let Some(app) = weak.upgrade() {
+                        match r {
+                            Ok(st) => { apply_extra(&app, &st); app.set_opt_status(SharedString::from("")); }
+                            Err(e) => app.set_opt_status(SharedString::from(format!("Couldn't change it: {}", e))),
+                        }
+                    }
+                });
+            });
+        });
+    }
+    app.on_quit_engine(|| {
+        std::thread::spawn(|| ipc::quit_engine());
+    });
     {
         let weak = app.as_weak();
         app.on_start_with_windows_toggled(move |on| {
@@ -680,7 +757,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 let outcome: Result<(), String> = match ipc::request(
                     "set_wallpaper",
                     Some(&item.path),
-                    Some("fill"),
+                    None,
                 ) {
                     Ok(value) if value.get("ok").and_then(|v| v.as_bool()) == Some(true) => Ok(()),
                     Ok(value) => Err(ipc::error_message(&value).unwrap_or_else(|| "unknown error".into())),
