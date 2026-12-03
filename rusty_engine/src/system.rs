@@ -18,6 +18,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 pub static VIDEO_PAUSED: AtomicBool = AtomicBool::new(false);
 /// User option (tray menu). Default on.
 pub static AUTO_PAUSE: AtomicBool = AtomicBool::new(true);
+/// Lively-style options, off by default. Checked once a second by the watcher, no extra threads.
+pub static PAUSE_BATTERY: AtomicBool = AtomicBool::new(false);
+pub static PAUSE_MAXIMIZED: AtomicBool = AtomicBool::new(false);
+/// Why the video is paused: 0 none, 1 fullscreen app, 2 battery, 3 maximized window.
+pub static PAUSE_REASON: AtomicU32 = AtomicU32::new(0);
 
 /// Diagnostics page: written by the video worker, read by get_diagnostics.
 pub static SRC_W: AtomicU32 = AtomicU32::new(0);
@@ -52,7 +57,7 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
         }
         let result = if on {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-            let value = format!("\"{}\"", exe.display());
+            let value = format!("\"{}\" --engine", exe.display());
             let wide: Vec<u16> = value.encode_utf16().chain(std::iter::once(0)).collect();
             let bytes = std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
             let r = RegSetValueExW(key, RUN_NAME, None, REG_SZ, Some(bytes));
@@ -123,13 +128,70 @@ fn fullscreen_in_front() -> bool {
     }
 }
 
+/// True when the PC is running on battery (not plugged in) or Battery Saver is on.
+fn on_battery() -> bool {
+    #[repr(C)]
+    #[derive(Default)]
+    struct PowerStatus {
+        ac_line_status: u8,
+        battery_flag: u8,
+        battery_life_percent: u8,
+        system_status_flag: u8,
+        battery_life_time: u32,
+        battery_full_life_time: u32,
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetSystemPowerStatus(status: *mut PowerStatus) -> i32;
+    }
+    let mut p = PowerStatus::default();
+    // 0 = on battery, 1 = plugged in, 255 = unknown (desktop PC without battery)
+    unsafe { GetSystemPowerStatus(&mut p) != 0 && (p.ac_line_status == 0 || p.system_status_flag == 1) }
+}
+
+/// True when a normal app window (not the desktop, taskbar or this program) is maximized in front.
+fn maximized_in_front() -> bool {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() || !IsWindowVisible(fg).as_bool() || IsIconic(fg).as_bool() {
+            return false;
+        }
+        let class = class_of(fg);
+        if matches!(
+            class.as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "RustyEngineSurface"
+                | "RustyEngineHiddenMessage" | "XamlExplorerHostIslandWindow" | "Windows.UI.Core.CoreWindow"
+        ) {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, Some(&mut pid));
+        if pid == std::process::id() {
+            return false;
+        }
+        IsZoomed(fg).as_bool()
+    }
+}
+
 pub fn start_watcher() {
     std::thread::spawn(|| {
         let mut streak = 0u32;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(1000));
             super::note_mem();
-            let want = AUTO_PAUSE.load(Ordering::Relaxed) && fullscreen_in_front();
+            let reason = if AUTO_PAUSE.load(Ordering::Relaxed) && fullscreen_in_front() {
+                1
+            } else if PAUSE_BATTERY.load(Ordering::Relaxed) && on_battery() {
+                2
+            } else if PAUSE_MAXIMIZED.load(Ordering::Relaxed) && maximized_in_front() {
+                3
+            } else {
+                0
+            };
+            let want = reason != 0;
+            if want {
+                PAUSE_REASON.store(reason, Ordering::Relaxed);
+            }
             let cur = VIDEO_PAUSED.load(Ordering::Relaxed);
             if want == cur {
                 streak = 0;
@@ -137,10 +199,10 @@ pub fn start_watcher() {
             }
             // Debounce: same answer twice in a row (about 2 s) before switching.
             streak += 1;
-            if streak >= 2 || (!want && !AUTO_PAUSE.load(Ordering::Relaxed)) {
+            if streak >= 2 || (!want && !AUTO_PAUSE.load(Ordering::Relaxed) && !PAUSE_BATTERY.load(Ordering::Relaxed) && !PAUSE_MAXIMIZED.load(Ordering::Relaxed)) {
                 streak = 0;
                 VIDEO_PAUSED.store(want, Ordering::Relaxed);
-                engine_log(if want { "video paused (fullscreen app in front)" } else { "video resumed" });
+                engine_log(match (want, reason) { (false, _) => "video resumed", (_, 2) => "video paused (on battery)", (_, 3) => "video paused (window maximized)", _ => "video paused (fullscreen app in front)" });
             }
         }
     });
