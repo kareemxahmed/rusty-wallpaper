@@ -11,12 +11,9 @@ fn pipe_path() -> String {
     format!(r"\\.\pipe\RustyWallpaper-{}", user)
 }
 
+/// The engine is this same exe, started with the hidden `--engine` flag.
 fn engine_exe() -> PathBuf {
-    std::env::current_exe()
-        .unwrap_or_default()
-        .parent()
-        .unwrap_or_else(|| std::path::Path::new("."))
-        .join("rusty_engine.exe")
+    std::env::current_exe().unwrap_or_default()
 }
 
 fn ensure_engine() {
@@ -25,8 +22,17 @@ fn ensure_engine() {
         {
             use std::os::windows::process::CommandExt;
             // CREATE_NO_WINDOW | DETACHED_PROCESS-safe: no console window for the engine.
-            let _ = Command::new(path).creation_flags(0x0800_0000).spawn();
+            let _ = Command::new(path).arg("--engine").creation_flags(0x0800_0000).spawn();
         }
+    }
+}
+
+/// Asks the running engine to quit (runs this exe with `--engine --quit`, no console window).
+pub fn quit_engine() {
+    let path = engine_exe();
+    if path.exists() {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new(path).arg("--engine").arg("--quit").creation_flags(0x0800_0000).spawn();
     }
 }
 
@@ -186,6 +192,29 @@ pub fn diagnostics() -> Result<Value, String> {
         return Err(message);
     }
     response.get("diag").cloned().ok_or_else(|| "no diagnostics in response".to_string())
+}
+
+/// Reads the whole saved state (for the newer Settings rows).
+pub fn get_state() -> Result<Value, String> {
+    let line = json!({"v": 1, "cmd": "get_options"}).to_string();
+    let response = send_or_start(&line)?;
+    if let Some(message) = error_message(&response) {
+        return Err(message);
+    }
+    response.get("state").cloned().ok_or_else(|| "no state in response".to_string())
+}
+
+/// Sets one option by its engine key (pause_battery, pause_maximized, scale_mode) and returns the new state.
+pub fn set_option(key: &str, value: Value) -> Result<Value, String> {
+    let mut object = serde_json::Map::new();
+    object.insert("v".into(), json!(1));
+    object.insert("cmd".into(), json!("set_options"));
+    object.insert(key.into(), value);
+    let response = send_or_start(&Value::Object(object).to_string())?;
+    if let Some(message) = error_message(&response) {
+        return Err(message);
+    }
+    get_state()
 }
 
 /// An engine from an older version either rejects the command or answers
