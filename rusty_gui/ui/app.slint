@@ -68,6 +68,13 @@ export component App inherits Window {
     callback settings-opened();
     callback start-with-windows-toggled(bool);
     callback pause-on-fullscreen-toggled(bool);
+    callback quit-engine();
+    in-out property <bool> opt-pause-battery;
+    in-out property <bool> opt-pause-maximized;
+    in-out property <int> opt-scale: 0;
+    callback pause-on-battery-toggled(bool);
+    callback pause-on-maximized-toggled(bool);
+    callback scale-selected(int);
     changed active-nav => { if root.active-nav == 2 { root.settings-opened(); } if root.active-nav == 3 { root.diagnostics-refresh(); } }
     callback query-changed(string);
     callback chip-changed(string);
@@ -183,12 +190,19 @@ export component App inherits Window {
                 start-with-windows <=> root.opt-start-with-windows;
                 pause-on-fullscreen <=> root.opt-pause-fullscreen;
                 status: root.opt-status;
+                pause-on-battery <=> root.opt-pause-battery;
+                pause-on-maximized <=> root.opt-pause-maximized;
+                scale-mode <=> root.opt-scale;
                 fps <=> root.opt-fps;
                 quality <=> root.opt-quality;
                 fps-selected(v) => { root.fps-selected(v); }
                 quality-selected(v) => { root.quality-selected(v); }
                 start-with-windows-toggled(v) => { root.start-with-windows-toggled(v); }
                 pause-on-fullscreen-toggled(v) => { root.pause-on-fullscreen-toggled(v); }
+                quit-engine() => { root.quit-engine(); }
+                pause-on-battery-toggled(v) => { root.pause-on-battery-toggled(v); }
+                pause-on-maximized-toggled(v) => { root.pause-on-maximized-toggled(v); }
+                scale-selected(v) => { root.scale-selected(v); }
             }
             if root.active-nav == 3: DiagnosticsScreen {
                 ram: root.diag-ram; peak: root.diag-peak; cpu: root.diag-cpu;
