@@ -1,0 +1,19 @@
+Rusty Wallpaper
+Copyright (c) 2026 Kareem Ahmed.
+
+This project is licensed under the GNU General Public License v3.0 or later (see LICENSE).
+
+Third-party material
+
+1. Rust crates
+ Dependencies are listed in Cargo.toml and Cargo.lock. Each keeps its own license. The direct ones:
+ - Slint 1.19.0 (slint, slint-build), https://slint.dev. Offered under GPL-3.0-only, the Slint Royalty-free 2.0 license, or the Slint Software License 3.0; used here under the GPLv3 option.
+ - windows 0.62.2, the Microsoft Windows API bindings. MIT OR Apache-2.0.
+ - serde 1.0.229 and serde_json 1.0.154. MIT OR Apache-2.0.
+ Transitive dependencies are listed in Cargo.lock; each keeps its own license.
+
+2. Icons and logo
+ assets/rusty-wallpaper-logo-1024.png, assets/rusty-wallpaper.ico and assets/rusty-wallpaper-icon-256.png are original artwork made for this project.
+
+3. Windows system components
+ Video decoding uses Windows Media Foundation and drawing uses Direct3D 11. Both are part of Windows and are not distributed with this project.
